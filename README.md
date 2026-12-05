@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Resources/AppIcon.png" alt="CampusLogin" width="128" height="128" />
+</p>
+
 # CampusLogin
 
 轻量级原生 macOS 菜单栏校园网自动登录应用（`CampusLogin.app`），以纯 Swift（AppKit + Network + Security）构建，常驻屏幕右上角且不占用 Dock 空间。
@@ -37,7 +41,8 @@ Sources/CampusLogin/
 Tests/
 └── CampusLoginTests.swift    # 关键解析、安全校验、状态机、持久化、轮转与并发互斥单元测试
 Resources/
-└── AppIcon.icns              # macOS 原生应用图标（由 scripts/generate-icon.swift 生成）
+├── AppIcon.icns              # macOS 原生应用图标（由 scripts/generate-icon.swift 生成）
+└── AppIcon.png               # README 展示用应用图标（512×512 PNG）
 scripts/
 ├── test.sh                   # 编译并运行全量单元测试
 ├── build.sh                  # 编译签名 build/CampusLogin.app
