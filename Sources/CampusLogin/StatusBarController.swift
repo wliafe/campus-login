@@ -83,25 +83,160 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         let presentation = statusPresentation(for: snap.status)
 
-        if var image = NSImage(
-            systemSymbolName: presentation.symbolName,
-            accessibilityDescription: "CampusLogin"
-        ) {
-            let sizeCfg = NSImage.SymbolConfiguration(pointSize: 13, weight: .medium)
-            if let color = presentation.color {
-                let colorCfg = NSImage.SymbolConfiguration(paletteColors: [color])
-                image = image.withSymbolConfiguration(sizeCfg.applying(colorCfg)) ?? image
-                image.isTemplate = false
-            } else {
-                image = image.withSymbolConfiguration(sizeCfg) ?? image
-                image.isTemplate = true
-            }
-            button.image = image
-            button.imagePosition = .imageLeading
-        }
+        let image = statusBarIcon(for: snap.status)
+        button.image = image
+        button.imagePosition = .imageLeading
 
         button.title = " \(presentation.barTitle)"
         button.toolTip = buildTooltip(for: snap, presentation: presentation)
+    }
+
+    private func statusBarIcon(for status: LoginStatus) -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let image = NSImage(size: size, flipped: false) { _ in
+            guard let cg = NSGraphicsContext.current?.cgContext else { return false }
+            cg.setAllowsAntialiasing(true)
+            cg.setShouldAntialias(true)
+
+            let globeCenter = CGPoint(x: 8.4, y: 9.4)
+            let globeRadius: CGFloat = 6.2
+            let badgeCenter = CGPoint(x: 13.6, y: 4.3)
+            let badgeRadius: CGFloat = 3.2
+
+            let badgeColor: NSColor?
+            switch status {
+            case .idle:
+                badgeColor = nil
+            case .online:
+                badgeColor = .systemGreen
+            case .checking, .authenticating, .unconfigured, .needsAuth:
+                badgeColor = .systemOrange
+            case .error:
+                badgeColor = .systemRed
+            }
+
+            // Draw globe in a transparency layer so the badge halo punches out cleanly.
+            cg.saveGState()
+            cg.beginTransparencyLayer(auxiliaryInfo: nil)
+
+            cg.saveGState()
+            cg.setStrokeColor(NSColor.labelColor.withAlphaComponent(0.92).cgColor)
+            cg.setLineWidth(1.35)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+
+            let globeRect = CGRect(
+                x: globeCenter.x - globeRadius,
+                y: globeCenter.y - globeRadius,
+                width: globeRadius * 2,
+                height: globeRadius * 2
+            )
+
+            cg.saveGState()
+            cg.addEllipse(in: globeRect)
+            cg.clip()
+
+            cg.strokeEllipse(in: CGRect(
+                x: globeCenter.x - 2.9,
+                y: globeCenter.y - globeRadius,
+                width: 5.8,
+                height: globeRadius * 2
+            ))
+            cg.move(to: CGPoint(x: globeCenter.x - globeRadius, y: globeCenter.y))
+            cg.addLine(to: CGPoint(x: globeCenter.x + globeRadius, y: globeCenter.y))
+            cg.strokePath()
+
+            for sign: CGFloat in [1, -1] {
+                let latY = globeCenter.y + sign * 2.8
+                cg.move(to: CGPoint(x: globeCenter.x - 5.7, y: latY))
+                cg.addQuadCurve(
+                    to: CGPoint(x: globeCenter.x + 5.7, y: latY),
+                    control: CGPoint(x: globeCenter.x, y: latY - sign * 1.0)
+                )
+                cg.strokePath()
+            }
+            cg.restoreGState()
+
+            cg.strokeEllipse(in: globeRect)
+            cg.restoreGState()
+
+            if badgeColor != nil {
+                cg.saveGState()
+                cg.setBlendMode(.clear)
+                let cutoutRadius = badgeRadius + 1.2
+                cg.fillEllipse(in: CGRect(
+                    x: badgeCenter.x - cutoutRadius,
+                    y: badgeCenter.y - cutoutRadius,
+                    width: cutoutRadius * 2,
+                    height: cutoutRadius * 2
+                ))
+                cg.restoreGState()
+            }
+
+            cg.endTransparencyLayer()
+            cg.restoreGState()
+
+            if let badgeColor {
+                cg.saveGState()
+                cg.setFillColor(badgeColor.cgColor)
+                cg.fillEllipse(in: CGRect(
+                    x: badgeCenter.x - badgeRadius,
+                    y: badgeCenter.y - badgeRadius,
+                    width: badgeRadius * 2,
+                    height: badgeRadius * 2
+                ))
+
+                cg.setStrokeColor(NSColor.white.cgColor)
+                cg.setFillColor(NSColor.white.cgColor)
+                cg.setLineCap(.round)
+                cg.setLineJoin(.round)
+
+                switch status {
+                case .online:
+                    cg.setLineWidth(1.2)
+                    cg.move(to: CGPoint(x: badgeCenter.x - 1.4, y: badgeCenter.y))
+                    cg.addLine(to: CGPoint(x: badgeCenter.x - 0.35, y: badgeCenter.y - 1.1))
+                    cg.addLine(to: CGPoint(x: badgeCenter.x + 1.5, y: badgeCenter.y + 1.1))
+                    cg.strokePath()
+                case .checking, .authenticating:
+                    let dotR: CGFloat = 1.15
+                    cg.fillEllipse(in: CGRect(
+                        x: badgeCenter.x - dotR,
+                        y: badgeCenter.y - dotR,
+                        width: dotR * 2,
+                        height: dotR * 2
+                    ))
+                case .unconfigured, .needsAuth:
+                    cg.setLineWidth(1.2)
+                    cg.move(to: CGPoint(x: badgeCenter.x, y: badgeCenter.y + 1.45))
+                    cg.addLine(to: CGPoint(x: badgeCenter.x, y: badgeCenter.y - 0.15))
+                    cg.strokePath()
+                    let dotR: CGFloat = 0.65
+                    cg.fillEllipse(in: CGRect(
+                        x: badgeCenter.x - dotR,
+                        y: badgeCenter.y - 1.5 - dotR,
+                        width: dotR * 2,
+                        height: dotR * 2
+                    ))
+                case .error:
+                    cg.setLineWidth(1.15)
+                    cg.move(to: CGPoint(x: badgeCenter.x - 1.15, y: badgeCenter.y - 1.15))
+                    cg.addLine(to: CGPoint(x: badgeCenter.x + 1.15, y: badgeCenter.y + 1.15))
+                    cg.move(to: CGPoint(x: badgeCenter.x - 1.15, y: badgeCenter.y + 1.15))
+                    cg.addLine(to: CGPoint(x: badgeCenter.x + 1.15, y: badgeCenter.y - 1.15))
+                    cg.strokePath()
+                case .idle:
+                    break
+                }
+                cg.restoreGState()
+            }
+
+            return true
+        }
+        image.cacheMode = .never
+        image.isTemplate = false
+        image.accessibilityDescription = "CampusLogin"
+        return image
     }
 
     private func rebuildMenu(with existingSnapshot: AppSnapshot? = nil) {
@@ -223,7 +358,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
     }
 
     private struct StatusPresentation {
-        let symbolName: String
         let color: NSColor?
         let barTitle: String
         let menuTitle: String
@@ -233,42 +367,36 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         switch status {
         case .idle:
             return StatusPresentation(
-                symbolName: "network",
                 color: nil,
                 barTitle: "待检测",
                 menuTitle: "待检测"
             )
         case .checking:
             return StatusPresentation(
-                symbolName: "arrow.triangle.2.circlepath.circle.fill",
                 color: .systemOrange,
                 barTitle: "检测中",
                 menuTitle: "正在检测网络…"
             )
         case .authenticating:
             return StatusPresentation(
-                symbolName: "arrow.triangle.2.circlepath.circle.fill",
                 color: .systemOrange,
                 barTitle: "认证中",
                 menuTitle: "正在提交校园网认证…"
             )
         case .online:
             return StatusPresentation(
-                symbolName: "checkmark.circle.fill",
                 color: .systemGreen,
                 barTitle: "已联网",
                 menuTitle: "已联网"
             )
         case .unconfigured(let networkOnline):
             return StatusPresentation(
-                symbolName: "exclamationmark.circle.fill",
                 color: .systemOrange,
                 barTitle: "未配置",
                 menuTitle: networkOnline ? "未配置账号（当前已联网）" : "未配置账号"
             )
         case .needsAuth(let code):
             return StatusPresentation(
-                symbolName: "lock.circle.fill",
                 color: .systemOrange,
                 barTitle: "需认证",
                 menuTitle: "需认证：\(code.localizedSummary)"
@@ -276,7 +404,6 @@ final class StatusBarController: NSObject, NSMenuDelegate {
         case .error(let code):
             let barTitle = code == .ethernetUnavailable ? "无有线" : "异常"
             return StatusPresentation(
-                symbolName: "exclamationmark.triangle.fill",
                 color: .systemRed,
                 barTitle: barTitle,
                 menuTitle: "异常：\(code.localizedSummary)"
