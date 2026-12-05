@@ -36,10 +36,13 @@ Sources/CampusLogin/
 └── main.swift                # 单实例锁、Edit 快捷键菜单、信号处理与应用入口
 Tests/
 └── CampusLoginTests.swift    # 关键解析、安全校验、状态机、持久化、轮转与并发互斥单元测试
+Resources/
+└── AppIcon.icns              # macOS 原生应用图标（由 scripts/generate-icon.swift 生成）
 scripts/
 ├── test.sh                   # 编译并运行全量单元测试
 ├── build.sh                  # 编译签名 build/CampusLogin.app
-└── install.sh                # 构建并安装到 /Applications/CampusLogin.app
+├── install.sh                # 构建并安装到 /Applications/CampusLogin.app
+└── generate-icon.swift       # 生成原生矢量多分辨率 AppIcon.icns
 ```
 
 ## 文件路径与配置示例

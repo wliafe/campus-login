@@ -8,6 +8,8 @@
 	<string>CampusLogin</string>
 	<key>CFBundleExecutable</key>
 	<string>CampusLogin</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.wliafe.campus-login</string>
 	<key>CFBundleInfoDictionaryVersion</key>

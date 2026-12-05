@@ -20,6 +20,7 @@ swiftc \
   -o "$MACOS_DIR/$APP_NAME"
 
 cp "$ROOT_DIR/Info.plist" "$APP_BUNDLE/Contents/Info.plist"
+cp "$ROOT_DIR/Resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
 chmod 755 "$MACOS_DIR/$APP_NAME"
 
 codesign --force --deep --sign - "$APP_BUNDLE"

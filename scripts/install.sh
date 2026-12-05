@@ -25,5 +25,6 @@ rm -rf "$DEST_APP"
 mv "$STAGE_APP" "$DEST_APP"
 codesign --force --deep --sign - "$DEST_APP"
 codesign --verify --deep --strict "$DEST_APP"
+touch "$DEST_APP"
 
 echo "Installed and verified $DEST_APP"
