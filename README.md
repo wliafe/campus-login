@@ -12,7 +12,7 @@
 - **严谨的校园网认证与安全边界**：
   - 固定绑定有线网卡 `en0` 并完全绕过系统/环境变量代理（`--interface en0 --noproxy '*' --proxy '' --proto =http`）探测 `http://captive.apple.com/`，必须 HTTP 200 且返回完整 `<title>Success</title>` 与 `<body>Success</body>` 才判定已联网。
   - 仅允许跳转到 `captive.apple.com` 或 `172.16.253.3`，仅识别已知 Dr.COM 登录页结构，并校验页面解析的用户 IP 与本机 `en0` IP 一致且认证设备 IP 非空后才继续；不执行网页脚本，不猜测 `@xyw` 等账号后缀。
-  - 登录请求仅向固定 `172.16.253.3` Dr.COM Portal 接口提交（自动兼容 Dr.COM 4.X `:803/eportal/portal/login` 加密参数接口与旧版 `:801/eportal/` 接口），单次请求默认超时 10 秒，失败不在本轮无限循环重试；提交成功后再进行联网复检，复检通过才标记「真实认证：已验证」。
+  - 登录请求仅向固定 `172.16.253.3` Dr.COM 4.X Portal 接口提交（从 `a41.js`、`a40.js` 与 `page/loadConfig` 读取端口与页面配置，经 `/eportal/portal/login` 提交加密参数），单次请求默认超时 10 秒，失败不在本轮无限循环重试；提交成功后再进行联网复检，复检通过才标记「真实认证：已验证」。
 - **多路事件触发与并发互斥**：
   - `NWPathMonitor` 监听网络切换并防抖触发；
   - `NSWorkspace.didWakeNotification` 监听系统休眠唤醒并防抖触发；

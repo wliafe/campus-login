@@ -155,7 +155,7 @@ struct PortalContext: Equatable {
     }
 }
 
-struct PortalV4ScriptConfig: Equatable {
+struct PortalScriptConfig: Equatable {
     let epHTTPPort: Int
     let enableHttps: Int
     let pageDataEncrypt: Bool
@@ -164,11 +164,6 @@ struct PortalV4ScriptConfig: Equatable {
     let apgSwitch: Bool
     let isJSMin: Bool
     let jsVersion: String?
-}
-
-enum PortalScriptConfig: Equatable {
-    case legacy3(jsVersion: String)
-    case v4(PortalV4ScriptConfig)
 }
 
 struct PortalPageConfig: Equatable {
@@ -187,7 +182,6 @@ struct PortalEndpoints: Equatable {
     let probeURL: String
     let probeHost: String
     let portalHost: String
-    let authPort: Int
     let versionScriptPath: String
     let bundleScriptPath: String
     let maxRedirectHops: Int
@@ -196,7 +190,6 @@ struct PortalEndpoints: Equatable {
         probeURL: String = "http://captive.apple.com/",
         probeHost: String = "captive.apple.com",
         portalHost: String = "172.16.253.3",
-        authPort: Int = 801,
         versionScriptPath: String = "/a41.js",
         bundleScriptPath: String = "/a40.js",
         maxRedirectHops: Int = 6
@@ -204,7 +197,6 @@ struct PortalEndpoints: Equatable {
         self.probeURL = probeURL
         self.probeHost = probeHost
         self.portalHost = portalHost
-        self.authPort = authPort
         self.versionScriptPath = versionScriptPath
         self.bundleScriptPath = bundleScriptPath
         self.maxRedirectHops = maxRedirectHops

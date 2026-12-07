@@ -205,31 +205,29 @@ enum PortalParser {
     }
 
     static func parsePortalScriptConfig(from script: String) -> PortalScriptConfig? {
-        if script.contains("/eportal/portal/"),
-           let portText = extractJSConfigValue(named: "epHTTPPort", in: script),
-           let epPort = Int(portText),
-           (1...65535).contains(epPort) {
-            let enableHttps = extractJSConfigValue(named: "enableHttps", in: script).flatMap(Int.init) ?? 0
-            let pageDataEncrypt = extractJSConfigValue(named: "page_data_encrypt", in: script) == "1"
-            let encryptionType = extractJSConfigValue(named: "encryption_type", in: script) ?? "0"
-            let secretKey = extractJSConfigValue(named: "secret_key", in: script) ?? ""
-            let apgSwitch = extractJSConfigValue(named: "apg_switch", in: script) == "1"
-            let isJSMin = extractJSConfigValue(named: "isJSMin", in: script) == "1"
-            return .v4(PortalV4ScriptConfig(
-                epHTTPPort: epPort,
-                enableHttps: enableHttps,
-                pageDataEncrypt: pageDataEncrypt,
-                encryptionType: encryptionType,
-                secretKey: secretKey,
-                apgSwitch: apgSwitch,
-                isJSMin: isJSMin,
-                jsVersion: extractJSVersion(from: script)
-            ))
+        guard script.contains("/eportal/portal/"),
+              let portText = extractJSConfigValue(named: "epHTTPPort", in: script),
+              let epPort = Int(portText),
+              (1...65535).contains(epPort) else {
+            return nil
         }
-        if let jsVersion = extractJSVersion(from: script) {
-            return .legacy3(jsVersion: jsVersion)
-        }
-        return nil
+
+        let enableHttps = extractJSConfigValue(named: "enableHttps", in: script).flatMap(Int.init) ?? 0
+        let pageDataEncrypt = extractJSConfigValue(named: "page_data_encrypt", in: script) == "1"
+        let encryptionType = extractJSConfigValue(named: "encryption_type", in: script) ?? "0"
+        let secretKey = extractJSConfigValue(named: "secret_key", in: script) ?? ""
+        let apgSwitch = extractJSConfigValue(named: "apg_switch", in: script) == "1"
+        let isJSMin = extractJSConfigValue(named: "isJSMin", in: script) == "1"
+        return PortalScriptConfig(
+            epHTTPPort: epPort,
+            enableHttps: enableHttps,
+            pageDataEncrypt: pageDataEncrypt,
+            encryptionType: encryptionType,
+            secretKey: secretKey,
+            apgSwitch: apgSwitch,
+            isJSMin: isJSMin,
+            jsVersion: extractJSVersion(from: script)
+        )
     }
 
     static func xorKey(for seed: String) -> UInt8 {
@@ -257,32 +255,6 @@ enum PortalParser {
             }
         }
         return result
-    }
-
-    static func buildLoginURL(
-        endpoints: PortalEndpoints,
-        context: PortalContext,
-        username: String,
-        password: String,
-        jsVersion: String
-    ) -> String {
-        let fields: [String: String] = [
-            "callback": "campus_login",
-            "login_method": "1",
-            "user_account": username,
-            "user_password": password,
-            "wlan_user_ip": context.ip,
-            "wlan_user_ipv6": context.ipv6,
-            "wlan_user_mac": context.mac,
-            "wlan_ac_ip": context.ac,
-            "wlan_ac_name": context.name,
-            "jsVersion": jsVersion
-        ]
-        let query = fields.keys.sorted().map { key in
-            "\(key)=\(encodeFormField(fields[key] ?? ""))"
-        }.joined(separator: "&")
-
-        return "http://\(endpoints.portalHost):\(endpoints.authPort)/eportal/?c=Portal&a=login&\(query)"
     }
 
     static func buildLoadConfigURL(
@@ -331,9 +303,9 @@ enum PortalParser {
         )
     }
 
-    static func buildV4LoginURL(
+    static func buildLoginURL(
         endpoints: PortalEndpoints,
-        scriptConfig: PortalV4ScriptConfig,
+        scriptConfig: PortalScriptConfig,
         pageConfig: PortalPageConfig,
         context: PortalContext,
         username: String,
@@ -535,7 +507,7 @@ enum PortalParser {
         }
         var text = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
         if let inner = firstCapture(
-            pattern: #"^(?:campus_login|dr[0-9]{1,8})\s*\((.*)\)\s*;?\s*$"#,
+            pattern: #"^dr[0-9]{1,8}\s*\((.*)\)\s*;?\s*$"#,
             in: text,
             options: [.dotMatchesLineSeparators]
         ) {

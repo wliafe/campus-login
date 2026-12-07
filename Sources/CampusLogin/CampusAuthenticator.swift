@@ -206,73 +206,61 @@ final class CampusAuthenticator {
             return .failed(.portalVersionMissing)
         }
 
-        switch scriptConfig {
-        case .legacy3(let jsVersion):
-            return .ready(PortalParser.buildLoginURL(
-                endpoints: endpoints,
-                context: context,
-                username: username,
-                password: password,
-                jsVersion: jsVersion
-            ))
-
-        case .v4(let v4Config):
-            guard v4Config.enableHttps != 1, !v4Config.apgSwitch else {
-                return .failed(.portalPageUnrecognized)
-            }
-
-            let jsVersion: String
-            if let embeddedVersion = v4Config.jsVersion {
-                jsVersion = embeddedVersion
-            } else if case .success(let bundleResponse) = httpClient.get(
-                url: endpoints.bundleScriptURL,
-                referer: nil,
-                interfaceName: interfaceName,
-                timeoutSeconds: timeoutSeconds
-            ),
-                      bundleResponse.statusCode == 200,
-                      let bundleBody = PortalParser.decodeBodyText(bundleResponse.body),
-                      let extractedVersion = PortalParser.extractJSVersion(from: bundleBody) {
-                jsVersion = extractedVersion
-            } else {
-                return .failed(.portalVersionMissing)
-            }
-
-            let loadConfigURL = PortalParser.buildLoadConfigURL(
-                endpoints: endpoints,
-                port: v4Config.epHTTPPort,
-                context: context,
-                jsVersion: jsVersion,
-                nonce: nonce()
-            )
-            guard case .success(let configResponse) = httpClient.get(
-                url: loadConfigURL,
-                referer: context.url,
-                interfaceName: interfaceName,
-                timeoutSeconds: timeoutSeconds
-            ),
-                  configResponse.statusCode == 200,
-                  let pageConfig = try? PortalParser.parseLoadConfigResponse(configResponse.body) else {
-                return .failed(.portalConfigFailed)
-            }
-
-            guard pageConfig.loginMethod == 1,
-                  !pageConfig.enMd5,
-                  !pageConfig.captchaEnable,
-                  !pageConfig.enableSlideVerify else {
-                return .failed(.portalPageUnrecognized)
-            }
-
-            return .ready(PortalParser.buildV4LoginURL(
-                endpoints: endpoints,
-                scriptConfig: v4Config,
-                pageConfig: pageConfig,
-                context: context,
-                username: username,
-                password: password,
-                jsVersion: jsVersion,
-                nonce: nonce()
-            ))
+        guard scriptConfig.enableHttps != 1, !scriptConfig.apgSwitch else {
+            return .failed(.portalPageUnrecognized)
         }
+
+        let jsVersion: String
+        if let embeddedVersion = scriptConfig.jsVersion {
+            jsVersion = embeddedVersion
+        } else if case .success(let bundleResponse) = httpClient.get(
+            url: endpoints.bundleScriptURL,
+            referer: nil,
+            interfaceName: interfaceName,
+            timeoutSeconds: timeoutSeconds
+        ),
+                  bundleResponse.statusCode == 200,
+                  let bundleBody = PortalParser.decodeBodyText(bundleResponse.body),
+                  let extractedVersion = PortalParser.extractJSVersion(from: bundleBody) {
+            jsVersion = extractedVersion
+        } else {
+            return .failed(.portalVersionMissing)
+        }
+
+        let loadConfigURL = PortalParser.buildLoadConfigURL(
+            endpoints: endpoints,
+            port: scriptConfig.epHTTPPort,
+            context: context,
+            jsVersion: jsVersion,
+            nonce: nonce()
+        )
+        guard case .success(let configResponse) = httpClient.get(
+            url: loadConfigURL,
+            referer: context.url,
+            interfaceName: interfaceName,
+            timeoutSeconds: timeoutSeconds
+        ),
+              configResponse.statusCode == 200,
+              let pageConfig = try? PortalParser.parseLoadConfigResponse(configResponse.body) else {
+            return .failed(.portalConfigFailed)
+        }
+
+        guard pageConfig.loginMethod == 1,
+              !pageConfig.enMd5,
+              !pageConfig.captchaEnable,
+              !pageConfig.enableSlideVerify else {
+            return .failed(.portalPageUnrecognized)
+        }
+
+        return .ready(PortalParser.buildLoginURL(
+            endpoints: endpoints,
+            scriptConfig: scriptConfig,
+            pageConfig: pageConfig,
+            context: context,
+            username: username,
+            password: password,
+            jsVersion: jsVersion,
+            nonce: nonce()
+        ))
     }
 }
