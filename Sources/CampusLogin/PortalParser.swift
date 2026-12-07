@@ -6,6 +6,7 @@ enum PortalParseError: Error, Equatable {
     case ipMismatch
     case acMissing
     case macInvalid
+    case configInvalid
     case authResponseInvalid
 
     var eventCode: EventCode {
@@ -18,6 +19,8 @@ enum PortalParseError: Error, Equatable {
             return .portalACMissing
         case .macInvalid:
             return .portalMACInvalid
+        case .configInvalid:
+            return .portalConfigFailed
         case .authResponseInvalid:
             return .authRejected
         }
@@ -182,6 +185,9 @@ enum PortalParser {
 
         let name = firstNonEmpty(in: query, keys: ["wlanacname", "sysname", "nasname", "nas-name"]) ?? ""
         let ipv6 = variables["myv6ip"] ?? ""
+        let vlan = firstNonEmpty(in: query, keys: ["vlan", "vlanid"])
+            ?? nonEmpty(variables["vlanid"])
+            ?? "0"
 
         return PortalContext(
             ip: ip,
@@ -189,12 +195,55 @@ enum PortalParser {
             mac: cleanedMAC.lowercased(),
             name: name,
             url: url,
-            ipv6: ipv6
+            ipv6: ipv6,
+            vlan: vlan
         )
     }
 
     static func extractJSVersion(from script: String) -> String? {
         firstCapture(pattern: #"\bjsVersion\s*=\s*['"]([0-9.]+)['"]"#, in: script)
+    }
+
+    static func parsePortalScriptConfig(from script: String) -> PortalScriptConfig? {
+        if script.contains("/eportal/portal/"),
+           let portText = extractJSConfigValue(named: "epHTTPPort", in: script),
+           let epPort = Int(portText),
+           (1...65535).contains(epPort) {
+            let enableHttps = extractJSConfigValue(named: "enableHttps", in: script).flatMap(Int.init) ?? 0
+            let pageDataEncrypt = extractJSConfigValue(named: "page_data_encrypt", in: script) == "1"
+            let encryptionType = extractJSConfigValue(named: "encryption_type", in: script) ?? "0"
+            let secretKey = extractJSConfigValue(named: "secret_key", in: script) ?? ""
+            let apgSwitch = extractJSConfigValue(named: "apg_switch", in: script) == "1"
+            let isJSMin = extractJSConfigValue(named: "isJSMin", in: script) == "1"
+            return .v4(PortalV4ScriptConfig(
+                epHTTPPort: epPort,
+                enableHttps: enableHttps,
+                pageDataEncrypt: pageDataEncrypt,
+                encryptionType: encryptionType,
+                secretKey: secretKey,
+                apgSwitch: apgSwitch,
+                isJSMin: isJSMin,
+                jsVersion: extractJSVersion(from: script)
+            ))
+        }
+        if let jsVersion = extractJSVersion(from: script) {
+            return .legacy3(jsVersion: jsVersion)
+        }
+        return nil
+    }
+
+    static func xorKey(for seed: String) -> UInt8 {
+        seed.utf8.reduce(0, ^)
+    }
+
+    static func xorHexEncode(_ value: String, key: UInt8) -> String {
+        guard !value.isEmpty else { return "" }
+        var result = ""
+        result.reserveCapacity(value.utf8.count * 2)
+        for byte in value.utf8 {
+            result.append(String(format: "%02x", byte ^ key))
+        }
+        return result
     }
 
     static func encodeFormField(_ value: String) -> String {
@@ -236,25 +285,109 @@ enum PortalParser {
         return "http://\(endpoints.portalHost):\(endpoints.authPort)/eportal/?c=Portal&a=login&\(query)"
     }
 
+    static func buildLoadConfigURL(
+        endpoints: PortalEndpoints,
+        port: Int,
+        context: PortalContext,
+        jsVersion: String,
+        nonce: Int
+    ) -> String {
+        let params: [String: String] = [
+            "callback": "dr1001",
+            "program_index": "",
+            "wlan_vlan_id": context.vlan,
+            "wlan_user_ip": Data(context.ip.utf8).base64EncodedString(),
+            "wlan_user_ipv6": context.ipv6.isEmpty ? "" : Data(context.ipv6.utf8).base64EncodedString(),
+            "wlan_user_ssid": "",
+            "wlan_user_areaid": "",
+            "wlan_ac_ip": Data(context.ac.utf8).base64EncodedString(),
+            "wlan_ap_mac": "000000000000",
+            "gw_id": "",
+            "jsVersion": jsVersion
+        ]
+        let query = buildJSONPQuery(params: params, nonce: nonce)
+        return "http://\(endpoints.portalHost):\(port)/eportal/portal/page/loadConfig?\(query)"
+    }
+
+    static func parseLoadConfigResponse(_ data: Data) throws -> PortalPageConfig {
+        let dict = try parseJSONObjectFromJSONP(data, errorOnFailure: .configInvalid)
+        guard parseIntValue(dict["code"]) == 1,
+              let payload = dict["data"] as? [String: Any],
+              let programIndex = nonEmpty(payload["program_index"] as? String),
+              let pageIndex = nonEmpty(payload["page_index"] as? String) else {
+            throw PortalParseError.configInvalid
+        }
+
+        return PortalPageConfig(
+            programIndex: programIndex,
+            pageIndex: pageIndex,
+            loginMethod: parseIntValue(payload["login_method"]) ?? 0,
+            noFilterAccAndPwd: parseBoolFlag(payload["no_filter_accandpwd"]),
+            enableR3: parseIntValue(payload["enable_r3"]) ?? 0,
+            enMd5: parseBoolFlag(payload["en_md5"]),
+            captchaEnable: parseBoolFlag(payload["captcha_enable"]),
+            enableSlideVerify: parseBoolFlag(payload["enable_slide_verify"]),
+            rcn: (payload["rcn"] as? String) ?? ""
+        )
+    }
+
+    static func buildV4LoginURL(
+        endpoints: PortalEndpoints,
+        scriptConfig: PortalV4ScriptConfig,
+        pageConfig: PortalPageConfig,
+        context: PortalContext,
+        username: String,
+        password: String,
+        jsVersion: String,
+        nonce: Int
+    ) -> String {
+        let accountValue = pageConfig.noFilterAccAndPwd ? Data(username.utf8).base64EncodedString() : username
+        let passwordValue = pageConfig.noFilterAccAndPwd ? Data(password.utf8).base64EncodedString() : password
+
+        var params: [String: String] = [
+            "callback": "dr1003",
+            "login_method": String(pageConfig.loginMethod),
+            "is_base64encode": pageConfig.noFilterAccAndPwd ? "1" : "0",
+            "user_account": accountValue,
+            "user_password": passwordValue,
+            "wlan_user_ip": context.ip,
+            "wlan_user_ipv6": context.ipv6,
+            "wlan_user_mac": context.mac,
+            "wlan_vlan_id": context.vlan,
+            "wlan_ac_ip": context.ac,
+            "wlan_ac_name": context.name,
+            "authex_enable": "",
+            "jsVersion": jsVersion,
+            "uuid": "",
+            "terminal_type": "1",
+            "lang": "zh-cn",
+            "enable_r3": String(pageConfig.enableR3),
+            "mac_type": "0",
+            "rcn": pageConfig.rcn,
+            "operate": "portal_login",
+            "business_type": "",
+            "program_index": pageConfig.programIndex,
+            "page_index": pageConfig.pageIndex
+        ]
+
+        if scriptConfig.pageDataEncrypt {
+            let key = scriptConfig.encryptionType == "1"
+                ? xorKey(for: scriptConfig.secretKey)
+                : xorKey(for: context.ip)
+            var encrypted: [String: String] = ["encrypt": "1"]
+            encrypted.reserveCapacity(params.count + 1)
+            for (paramKey, paramValue) in params {
+                encrypted[paramKey] = xorHexEncode(paramValue, key: key)
+            }
+            params = encrypted
+        }
+
+        let query = buildJSONPQuery(params: params, nonce: nonce)
+        return "http://\(endpoints.portalHost):\(scriptConfig.epHTTPPort)/eportal/portal/login?\(query)"
+    }
+
     static func parseAuthSuccess(_ data: Data) throws -> Bool {
-        guard let decoded = decodeBodyText(data) else {
-            throw PortalParseError.authResponseInvalid
-        }
-        var text = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let inner = firstCapture(
-            pattern: #"^campus_login\s*\((.*)\)\s*;?\s*$"#,
-            in: text,
-            options: [.dotMatchesLineSeparators]
-        ) {
-            text = inner
-        }
-
-        guard let jsonData = text.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: jsonData, options: []),
-              let dict = object as? [String: Any] else {
-            throw PortalParseError.authResponseInvalid
-        }
-
+        let dict = try parseJSONObjectFromJSONP(data, errorOnFailure: .authResponseInvalid)
         guard let result = dict["result"] else {
             return false
         }
@@ -382,9 +515,80 @@ enum PortalParser {
         }
     }
 
+    private static func buildJSONPQuery(params: [String: String], nonce: Int) -> String {
+        var pairs: [String] = []
+        pairs.reserveCapacity(params.count + 2)
+        if let callback = params["callback"] {
+            pairs.append("callback=\(encodeFormField(callback))")
+        }
+        for key in params.keys.sorted() where key != "callback" {
+            pairs.append("\(key)=\(encodeFormField(params[key] ?? ""))")
+        }
+        pairs.append("v=\(nonce)")
+        pairs.append("lang=zh")
+        return pairs.joined(separator: "&")
+    }
+
+    private static func parseJSONObjectFromJSONP(_ data: Data, errorOnFailure: PortalParseError) throws -> [String: Any] {
+        guard let decoded = decodeBodyText(data) else {
+            throw errorOnFailure
+        }
+        var text = decoded.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let inner = firstCapture(
+            pattern: #"^(?:campus_login|dr[0-9]{1,8})\s*\((.*)\)\s*;?\s*$"#,
+            in: text,
+            options: [.dotMatchesLineSeparators]
+        ) {
+            text = inner
+        }
+
+        guard let jsonData = text.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: jsonData, options: []),
+              let dict = object as? [String: Any] else {
+            throw errorOnFailure
+        }
+        return dict
+    }
+
+    private static func parseIntValue(_ value: Any?) -> Int? {
+        if let str = value as? String {
+            return Int(str.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let num = value as? NSNumber, CFGetTypeID(num) != CFBooleanGetTypeID() {
+            return num.intValue
+        }
+        return nil
+    }
+
+    private static func parseBoolFlag(_ value: Any?) -> Bool {
+        if let flag = value as? Bool {
+            return flag
+        }
+        return parseIntValue(value) == 1
+    }
+
+    private static func extractJSConfigValue(named name: String, in script: String) -> String? {
+        let escaped = NSRegularExpression.escapedPattern(for: name)
+        let pattern = #"\b"# + escaped + #"\s*=\s*(?:'([^']*)'|"([^"]*)"|([A-Za-z0-9_.-]+))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
+            return nil
+        }
+        let nsScript = script as NSString
+        guard let match = regex.firstMatch(in: script, range: NSRange(location: 0, length: nsScript.length)) else {
+            return nil
+        }
+        for groupIndex in 1..<match.numberOfRanges {
+            let range = match.range(at: groupIndex)
+            if range.location != NSNotFound {
+                return nsScript.substring(with: range)
+            }
+        }
+        return nil
+    }
+
     private static func extractJSVariables(from html: String) -> [String: String] {
         guard let regex = try? NSRegularExpression(
-            pattern: #"\b(v46ip|ss5|ss4|myv6ip)\s*=\s*(['"])(.*?)\2"#,
+            pattern: #"\b(v46ip|ss5|ss4|myv6ip|vlanid)\s*=\s*(['"])(.*?)\2"#,
             options: [.dotMatchesLineSeparators]
         ) else {
             return [:]

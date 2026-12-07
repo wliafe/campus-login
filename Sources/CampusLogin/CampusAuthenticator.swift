@@ -10,6 +10,7 @@ final class CampusAuthenticator {
     private let postAuthVerifyInterval: TimeInterval
     private let sleep: (TimeInterval) -> Void
     private let now: () -> Date
+    private let nonce: () -> Int
 
     init(
         httpClient: HTTPClient = CurlHTTPClient(),
@@ -19,7 +20,8 @@ final class CampusAuthenticator {
         postAuthVerifyAttempts: Int = 3,
         postAuthVerifyInterval: TimeInterval = 2.0,
         sleep: @escaping (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) },
-        now: @escaping () -> Date = { Date() }
+        now: @escaping () -> Date = { Date() },
+        nonce: @escaping () -> Int = { Int.random(in: 500...10_499) }
     ) {
         self.httpClient = httpClient
         self.interfaceProvider = interfaceProvider
@@ -29,6 +31,7 @@ final class CampusAuthenticator {
         self.postAuthVerifyInterval = max(0, postAuthVerifyInterval)
         self.sleep = sleep
         self.now = now
+        self.nonce = nonce
     }
 
     func runOnce(
@@ -130,25 +133,19 @@ final class CampusAuthenticator {
 
         onPhaseChange?(.authenticating)
 
-        guard case .success(let scriptResponse) = httpClient.get(
-            url: endpoints.versionScriptURL,
-            referer: nil,
-            interfaceName: interfaceName,
-            timeoutSeconds: timeoutSeconds
-        ),
-              scriptResponse.statusCode == 200,
-              let scriptBody = PortalParser.decodeBodyText(scriptResponse.body),
-              let jsVersion = PortalParser.extractJSVersion(from: scriptBody) else {
-            return CheckOutcome(eventCode: .portalVersionMissing, timestamp: now())
-        }
-
-        let loginURL = PortalParser.buildLoginURL(
-            endpoints: endpoints,
+        let loginURL: String
+        switch buildAuthenticatedLoginURL(
             context: context,
             username: username,
             password: password,
-            jsVersion: jsVersion
-        )
+            interfaceName: interfaceName,
+            timeoutSeconds: timeoutSeconds
+        ) {
+        case .ready(let builtURL):
+            loginURL = builtURL
+        case .failed(let eventCode):
+            return CheckOutcome(eventCode: eventCode, timestamp: now())
+        }
 
         let authResult = httpClient.get(
             url: loginURL,
@@ -183,5 +180,99 @@ final class CampusAuthenticator {
         }
 
         return CheckOutcome(eventCode: .authConnectivityFailed, timestamp: now())
+    }
+
+    private enum LoginURLBuildResult {
+        case ready(String)
+        case failed(EventCode)
+    }
+
+    private func buildAuthenticatedLoginURL(
+        context: PortalContext,
+        username: String,
+        password: String,
+        interfaceName: String,
+        timeoutSeconds: Int
+    ) -> LoginURLBuildResult {
+        guard case .success(let scriptResponse) = httpClient.get(
+            url: endpoints.versionScriptURL,
+            referer: nil,
+            interfaceName: interfaceName,
+            timeoutSeconds: timeoutSeconds
+        ),
+              scriptResponse.statusCode == 200,
+              let scriptBody = PortalParser.decodeBodyText(scriptResponse.body),
+              let scriptConfig = PortalParser.parsePortalScriptConfig(from: scriptBody) else {
+            return .failed(.portalVersionMissing)
+        }
+
+        switch scriptConfig {
+        case .legacy3(let jsVersion):
+            return .ready(PortalParser.buildLoginURL(
+                endpoints: endpoints,
+                context: context,
+                username: username,
+                password: password,
+                jsVersion: jsVersion
+            ))
+
+        case .v4(let v4Config):
+            guard v4Config.enableHttps != 1, !v4Config.apgSwitch else {
+                return .failed(.portalPageUnrecognized)
+            }
+
+            let jsVersion: String
+            if let embeddedVersion = v4Config.jsVersion {
+                jsVersion = embeddedVersion
+            } else if case .success(let bundleResponse) = httpClient.get(
+                url: endpoints.bundleScriptURL,
+                referer: nil,
+                interfaceName: interfaceName,
+                timeoutSeconds: timeoutSeconds
+            ),
+                      bundleResponse.statusCode == 200,
+                      let bundleBody = PortalParser.decodeBodyText(bundleResponse.body),
+                      let extractedVersion = PortalParser.extractJSVersion(from: bundleBody) {
+                jsVersion = extractedVersion
+            } else {
+                return .failed(.portalVersionMissing)
+            }
+
+            let loadConfigURL = PortalParser.buildLoadConfigURL(
+                endpoints: endpoints,
+                port: v4Config.epHTTPPort,
+                context: context,
+                jsVersion: jsVersion,
+                nonce: nonce()
+            )
+            guard case .success(let configResponse) = httpClient.get(
+                url: loadConfigURL,
+                referer: context.url,
+                interfaceName: interfaceName,
+                timeoutSeconds: timeoutSeconds
+            ),
+                  configResponse.statusCode == 200,
+                  let pageConfig = try? PortalParser.parseLoadConfigResponse(configResponse.body) else {
+                return .failed(.portalConfigFailed)
+            }
+
+            guard pageConfig.loginMethod == 1,
+                  !pageConfig.enMd5,
+                  !pageConfig.captchaEnable,
+                  !pageConfig.enableSlideVerify else {
+                return .failed(.portalPageUnrecognized)
+            }
+
+            return .ready(PortalParser.buildV4LoginURL(
+                endpoints: endpoints,
+                scriptConfig: v4Config,
+                pageConfig: pageConfig,
+                context: context,
+                username: username,
+                password: password,
+                jsVersion: jsVersion,
+                nonce: nonce()
+            ))
+        }
     }
 }

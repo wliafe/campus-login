@@ -55,7 +55,7 @@ final class SystemNetworkInterfaceProvider: NetworkInterfaceProvider {
 
 /// Executes interface-bound HTTP requests via `/usr/bin/curl` while bypassing all system/environment proxies.
 final class CurlHTTPClient: HTTPClient {
-    static let defaultMaxResponseBytes = 131_072
+    static let defaultMaxResponseBytes = 524_288
     private static let maxCombinedPipeBytes = 1_048_576
 
     let curlPath: String

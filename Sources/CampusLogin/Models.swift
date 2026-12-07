@@ -18,6 +18,7 @@ enum EventCode: String, Codable, Equatable, CaseIterable {
     case portalMACInvalid = "PORTAL_MAC_INVALID"
     case portalContextInvalid = "PORTAL_CONTEXT_INVALID"
     case portalVersionMissing = "PORTAL_VERSION_MISSING"
+    case portalConfigFailed = "PORTAL_CONFIG_FAILED"
     case credentialsMissing = "CREDENTIALS_MISSING"
     case keychainUnavailable = "KEYCHAIN_UNAVAILABLE"
     case credentialsInvalid = "CREDENTIALS_INVALID"
@@ -61,6 +62,8 @@ enum EventCode: String, Codable, Equatable, CaseIterable {
             return "认证页面参数缺失或无效"
         case .portalVersionMissing:
             return "未能获取认证页面脚本版本号"
+        case .portalConfigFailed:
+            return "无法获取认证页面配置，未提交凭据"
         case .credentialsMissing:
             return "尚未配置校园网账号"
         case .keychainUnavailable:
@@ -131,6 +134,53 @@ struct PortalContext: Equatable {
     let name: String
     let url: String
     let ipv6: String
+    let vlan: String
+
+    init(
+        ip: String,
+        ac: String,
+        mac: String,
+        name: String,
+        url: String,
+        ipv6: String,
+        vlan: String = "0"
+    ) {
+        self.ip = ip
+        self.ac = ac
+        self.mac = mac
+        self.name = name
+        self.url = url
+        self.ipv6 = ipv6
+        self.vlan = vlan
+    }
+}
+
+struct PortalV4ScriptConfig: Equatable {
+    let epHTTPPort: Int
+    let enableHttps: Int
+    let pageDataEncrypt: Bool
+    let encryptionType: String
+    let secretKey: String
+    let apgSwitch: Bool
+    let isJSMin: Bool
+    let jsVersion: String?
+}
+
+enum PortalScriptConfig: Equatable {
+    case legacy3(jsVersion: String)
+    case v4(PortalV4ScriptConfig)
+}
+
+struct PortalPageConfig: Equatable {
+    let programIndex: String
+    let pageIndex: String
+    let loginMethod: Int
+    let noFilterAccAndPwd: Bool
+    let enableR3: Int
+    let enMd5: Bool
+    let captchaEnable: Bool
+    let enableSlideVerify: Bool
+    let rcn: String
 }
 
 struct PortalEndpoints: Equatable {
@@ -139,6 +189,7 @@ struct PortalEndpoints: Equatable {
     let portalHost: String
     let authPort: Int
     let versionScriptPath: String
+    let bundleScriptPath: String
     let maxRedirectHops: Int
 
     init(
@@ -147,6 +198,7 @@ struct PortalEndpoints: Equatable {
         portalHost: String = "172.16.253.3",
         authPort: Int = 801,
         versionScriptPath: String = "/a41.js",
+        bundleScriptPath: String = "/a40.js",
         maxRedirectHops: Int = 6
     ) {
         self.probeURL = probeURL
@@ -154,6 +206,7 @@ struct PortalEndpoints: Equatable {
         self.portalHost = portalHost
         self.authPort = authPort
         self.versionScriptPath = versionScriptPath
+        self.bundleScriptPath = bundleScriptPath
         self.maxRedirectHops = maxRedirectHops
     }
 
@@ -163,6 +216,11 @@ struct PortalEndpoints: Equatable {
 
     var versionScriptURL: String {
         let normalizedPath = versionScriptPath.hasPrefix("/") ? versionScriptPath : "/\(versionScriptPath)"
+        return "http://\(portalHost)\(normalizedPath)"
+    }
+
+    var bundleScriptURL: String {
+        let normalizedPath = bundleScriptPath.hasPrefix("/") ? bundleScriptPath : "/\(bundleScriptPath)"
         return "http://\(portalHost)\(normalizedPath)"
     }
 }
