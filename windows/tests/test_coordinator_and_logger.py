@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from pathlib import Path
+
+import pytest
 
 from campus_login.coordinator import CredentialConfigError, LoginCoordinator
 from campus_login.logger import AppLogger
@@ -35,7 +38,7 @@ class _StubInterface:
         return override or "172.19.1.78"
 
 
-def test_logger_writes_sanitized_events_rotates_and_rejects_symlink(tmp_path: Path) -> None:
+def test_logger_writes_sanitized_events_and_rotates(tmp_path: Path) -> None:
     log_path = tmp_path / "CampusLogin.log"
     logger = AppLogger(log_path=log_path, max_bytes=256)
 
@@ -52,11 +55,27 @@ def test_logger_writes_sanitized_events_rotates_and_rejects_symlink(tmp_path: Pa
     assert "trigger=periodic" in combined
     assert "line1 line2 line3" in combined
 
-    # 符号链接目标必须被拒绝
+
+def test_logger_rejects_symlink_via_mock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    log_path = tmp_path / "CampusLogin.log"
+    log_path.write_text("original", encoding="utf-8")
+    monkeypatch.setattr(Path, "is_symlink", lambda self: self == log_path)
+
+    AppLogger(log_path=log_path).log("should-not-write")
+    assert log_path.read_text(encoding="utf-8") == "original"
+
+
+def test_logger_rejects_real_symlink(tmp_path: Path) -> None:
     decoy = tmp_path / "decoy.log"
     decoy.write_text("original", encoding="utf-8")
     symlink_log = tmp_path / "symlink.log"
-    symlink_log.symlink_to(decoy)
+    try:
+        symlink_log.symlink_to(decoy)
+    except OSError as exc:
+        if sys.platform == "win32" and getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Creating symlinks on Windows requires elevated privileges or Developer Mode (WinError 1314)")
+        raise
+
     AppLogger(log_path=symlink_log).log("should-not-write")
     assert decoy.read_text(encoding="utf-8") == "original"
 

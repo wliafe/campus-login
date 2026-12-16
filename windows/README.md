@@ -52,6 +52,12 @@ uv run pytest
 uv run ruff check .
 ```
 
+> **从旧版 `.venv` 升级提示**：若当前 `.venv` 曾安装过完整的 `pyside6` / `pyside6-addons`，直接升级到 `pyside6-essentials` 后如遇到 `ImportError: DLL load failed while importing QtCore`，可运行以下命令恢复被卸载的重叠文件（全新创建的虚拟环境无此问题）：
+>
+> ```powershell
+> uv sync --group dev --locked --reinstall-package pyside6-essentials
+> ```
+
 ## 打包
 
 在 64 位 Windows 上执行：
