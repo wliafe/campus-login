@@ -1,4 +1,4 @@
-"""CampusLink 桌面应用的公共入口。"""
+"""CampusLogin 桌面应用的公共入口。"""
 
 
 def main() -> None:

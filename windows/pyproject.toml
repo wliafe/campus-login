@@ -1,7 +1,7 @@
 [project]
-name = "campus-link"
-version = "0.1.0"
-description = "Windows tray application that automatically reconnects to a Dr.COM campus network"
+name = "campus-login"
+version = "1.0.0"
+description = "Windows tray application that automatically authenticates with Dr.COM 4.X campus networks"
 readme = "README.md"
 authors = [
     { name = "wliafe", email = "914099435@qq.com" }
@@ -9,11 +9,11 @@ authors = [
 requires-python = ">=3.13"
 dependencies = [
     "keyring>=25.6.0",
-    "pyside6>=6.9.0",
+    "pyside6-essentials>=6.9.0",
 ]
 
 [project.scripts]
-campus-link = "campus_link:main"
+campus-login = "campus_login:main"
 
 [dependency-groups]
 dev = [

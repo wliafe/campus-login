@@ -1,18 +1,22 @@
-# campus-login
+<p align="center">
+  <img src="macos/Resources/AppIcon.png" alt="CampusLogin" width="128" height="128" />
+</p>
 
-校园网自动登录客户端双端单仓（Monorepo），同时维护 macOS 与 Windows 桌面端实现：
+# CampusLogin (`campus-login`)
+
+校园网自动登录客户端双端单仓（Monorepo），macOS 与 Windows 统一使用 **CampusLogin** 品牌、同源应用/动态矢量地球状态图标及一致的 **纯 HTTP Dr.COM 4.X** 加密认证协议：
 
 | 目录 | 应用名称 | 平台与技术栈 | 详细文档 |
 | --- | --- | --- | --- |
-| `macos/` | **CampusLogin** | macOS 原生 Swift（AppKit + Network + Security）菜单栏应用 | [macos/README.md](macos/README.md) |
-| `windows/` | **CampusLink** | Windows 10/11（Python 3.13 + PySide6）系统托盘应用 | [windows/README.md](windows/README.md) |
+| `macos/` | **CampusLogin** (`CampusLogin.app`) | macOS 原生 Swift（AppKit + Network + Security）菜单栏应用 | [macos/README.md](macos/README.md) |
+| `windows/` | **CampusLogin** (`CampusLogin.exe`) | Windows 10/11（Python 3.13 + PySide6-Essentials）纯 HTTP 系统托盘应用 | [windows/README.md](windows/README.md) |
 
 ## 目录结构
 
 ```text
 campus-login/
 ├── macos/      # 原生 Swift macOS 菜单栏应用 CampusLogin
-└── windows/    # Python 3.13 + PySide6 Windows 托盘应用 CampusLink
+└── windows/    # Python 3.13 + PySide6-Essentials Windows 托盘应用 CampusLogin
 ```
 
 ## 常用开发、测试与构建命令
@@ -43,10 +47,10 @@ cd windows
 uv sync --group dev
 uv run pytest
 uv run ruff check .
-uv run campus-link
+uv run campus-login
 ```
 
-在 64 位 Windows 上打包构建（输出位于 `windows/dist/`）：
+在 64 位 Windows 上打包构建（输出位于 `windows/dist/`，已彻底移除 QtWebEngine 依赖）：
 
 ```powershell
 # 在仓库根目录执行
@@ -56,4 +60,4 @@ uv run campus-link
 .\scripts\build.ps1
 ```
 
-更多安装、使用与排障说明见 [windows/README.md](windows/README.md)。
+更多安装、旧版 `CampusLink` 自动迁移与排障说明见 [windows/README.md](windows/README.md)。

@@ -1,4 +1,4 @@
-from campus_link import main
+from campus_login import main
 
 if __name__ == "__main__":
     main()
