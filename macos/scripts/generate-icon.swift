@@ -250,8 +250,11 @@ func renderIconImage(pixelSize: Int) -> Data? {
 
 // Parse CLI arguments: [--output <icns>] [--preview <png>]
 let args = CommandLine.arguments
-var outputPath = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-    .appendingPathComponent("Resources/AppIcon.icns").path
+let macosRoot = URL(fileURLWithPath: #filePath)
+    .standardizedFileURL
+    .deletingLastPathComponent()
+    .deletingLastPathComponent()
+var outputPath = macosRoot.appendingPathComponent("Resources/AppIcon.icns").path
 var previewPath: String?
 
 var index = 1

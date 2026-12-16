@@ -1,0 +1,36 @@
+[project]
+name = "campus-link"
+version = "0.1.0"
+description = "Windows tray application that automatically reconnects to a Dr.COM campus network"
+readme = "README.md"
+authors = [
+    { name = "wliafe", email = "914099435@qq.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "keyring>=25.6.0",
+    "pyside6>=6.9.0",
+]
+
+[project.scripts]
+campus-link = "campus_link:main"
+
+[dependency-groups]
+dev = [
+    "pillow>=11.2.0",
+    "pyinstaller>=6.14.0",
+    "pytest>=8.4.0",
+    "ruff>=0.16.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.22,<0.9.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 320
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002"]

@@ -1,5 +1,7 @@
 .DS_Store
+.orca/
 build/
+macos/build/
 .build/
 *.xcuserstate
 .swiftpm/
