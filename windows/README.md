@@ -60,16 +60,13 @@ uv run ruff check .
 
 ## 打包
 
-在 64 位 Windows 上执行：
+在 64 位 Windows 上进入仓库的 `windows/` 目录后执行：
 
 ```powershell
 .\scripts\build.ps1
 ```
 
-构建产物位于 `windows/dist/`：
-
-- `dist\CampusLogin.exe`：单文件便携版（无 `QtWebEngine` / Chromium 运行时，体积与自解压耗时大幅降低）；
-- `dist\CampusLogin-portable.zip`：免安装目录版，解压后运行其中的 `CampusLogin.exe`。
+脚本会先清空 `windows/dist/`，然后只生成单文件程序 `windows/dist/CampusLogin.exe`。分发时只需复制这个文件。
 
 ## 使用
 
@@ -83,4 +80,4 @@ uv run ruff check .
 - 提示缺少账号或凭据异常：重新打开主窗口填写完整账号密码并点击「保存并检测」。
 - 认证失败或触发安全熔断：通过托盘菜单「打开运行日志」查看事件代码，或点击「在浏览器中打开门户」在系统浏览器查看具体提示。
 - 开机未启动：重新勾选开机自启，或在任务管理器「启动应用」中确认 `CampusLogin` 处于启用状态。
-- 被 Windows SmartScreen 拦截：当前构建未进行代码签名，确认来源后选择继续运行即可；如单文件受安全软件限制，请改用 `CampusLogin-portable.zip` 完整解压后运行。
+- Windows SmartScreen 提示警告：当前构建未进行代码签名，请在运行前核实文件来源。

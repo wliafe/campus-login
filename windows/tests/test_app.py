@@ -85,3 +85,17 @@ def test_windows_and_macos_app_icon_png_share_identical_sha256_and_no_webengine_
     for py_file in src_dir.glob("*.py"):
         text = py_file.read_text(encoding="utf-8")
         assert "QtWebEngine" not in text, f"{py_file.name} must not import QtWebEngine"
+
+
+def test_windows_build_only_packages_single_executable() -> None:
+    """静态检查 Windows 打包配置，确保只生成单文件程序且不再压缩目录版。"""
+    scripts = Path(__file__).resolve().parents[1] / "scripts"
+    spec = (scripts / "CampusLogin.spec").read_text(encoding="utf-8")
+    build = (scripts / "build.ps1").read_text(encoding="utf-8").lower()
+
+    assert spec.count("EXE(") == 1
+    assert "COLLECT" not in spec
+    assert "portable" not in spec.lower()
+    assert "campuslogin.exe" in build
+    assert "compress-archive" not in build
+    assert "campuslogin-portable" not in build

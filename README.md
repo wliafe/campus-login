@@ -50,7 +50,7 @@ uv run ruff check .
 uv run campus-login
 ```
 
-在 64 位 Windows 上打包构建（输出位于 `windows/dist/`，已彻底移除 QtWebEngine 依赖）：
+在 64 位 Windows 上运行以下任一命令。脚本会先清空 `windows/dist/`，然后只生成单文件程序 `windows/dist/CampusLogin.exe`。
 
 ```powershell
 # 在仓库根目录执行

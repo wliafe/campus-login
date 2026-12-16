@@ -123,29 +123,3 @@ exe = EXE(
     icon=str(icon_path),
     version=str(version_path),
 )
-
-# Directory-based fallback for systems where one-file extraction is blocked.
-portable_exe = EXE(
-    pyz,
-    a.scripts,
-    [],
-    exclude_binaries=True,
-    name="CampusLogin",
-    debug=False,
-    bootloader_ignore_signals=False,
-    strip=False,
-    upx=False,
-    console=False,
-    disable_windowed_traceback=False,
-    icon=str(icon_path),
-    version=str(version_path),
-)
-
-portable = COLLECT(
-    portable_exe,
-    a.binaries,
-    a.datas,
-    strip=False,
-    upx=False,
-    name="CampusLogin-portable",
-)
